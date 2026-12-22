@@ -1,0 +1,5 @@
+## Shared native conventions
+
+Read [the pinned reference](docs/platform/native.md) for installation, diagnostics, AI and UI work. Inspect existing implementations first. Extend shared Python mechanisms upstream in dardatech/platform and browser controls in dardatech/ui. Test and push upstream first, update the full dependency pin or UI gitlink and lock, then run the consumer's integration tests. Keep prompts, permissions, sensitive data, schema, scheduling, transactions, consent and workflows local. Use synthetic fixtures and private disposable state. Exercise the installed CLI and service outside the checkout including restart and recovery. Do not deploy, send notifications or spend inference quota in tests. Keep credentials out of arguments, logs, fixtures and version control.
+
+After changing the platform pin run `uv run --locked python -m dardatech_platform.guidance --update`. Check offline with `uv run --offline --locked python -m dardatech_platform.guidance --check` after sync. Never edit the generated section directly.

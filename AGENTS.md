@@ -1,0 +1,1 @@
+Work from conventions/native.md. Keep public fixtures synthetic and changes framework-independent. Extract concrete behavior with regression tests. Leave domain policy in consumers. Never add a service, storage or runtime plugin layer. Keep the common instructions below 2 KiB. Run the README verification before publishing. Bump consumer pins only after the commit is fetchable.
