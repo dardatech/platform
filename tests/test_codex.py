@@ -239,3 +239,29 @@ class RestrictedCodexTest(unittest.TestCase):
         ):
             with self.assertRaises(cp.CodexInvalidResponse):
                 cp._decode_events(stream, raw)
+
+
+def test_restricted_process(tmp_path, monkeypatch):
+    binary = tmp_path / "codex"
+    binary.write_text("""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+if "--version" in sys.argv:
+    print("codex-cli 0.177.1")
+    sys.exit()
+assert '--strict-config' in sys.argv and '--ignore-user-config' in sys.argv
+assert 'model="fixture"' in sys.argv and 'model_reasoning_effort="low"' in sys.argv
+assert 'shell_tool' in sys.argv and 'view_image' in sys.argv
+assert "synthetic" in sys.stdin.read()
+raw = '{"ok":true}'
+Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(raw)
+for item in ({"type":"thread.started"},{"type":"turn.started"},
+             {"type":"item.completed","item":{"type":"agent_message","text":raw}},
+             {"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}):
+    print(json.dumps(item))
+""")
+    binary.chmod(0o700)
+    monkeypatch.setenv("CODEX_HOME",str(tmp_path))
+    monkeypatch.setenv("PATH",str(tmp_path)+os.pathsep+os.environ["PATH"])
+    result = cp.run_codex("synthetic","codex:fixture@low",output_schema={"type":"object"})
+    assert result == cp.CodexResult(b'{"ok":true}',5,2)

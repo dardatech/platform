@@ -6,6 +6,7 @@ agent configuration is never loaded into a document-processing session.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 import json
 import os
 from pathlib import Path
@@ -499,7 +500,7 @@ def restricted_args(config: CodexConfig, version: str | None) -> list[str]:
 
 def run_codex(prompt: str, model: str, *, image: bytes | None = None,
               suffix: str = ".png", max_response: int = MAX_RESPONSE_BYTES,
-              output_schema: dict | None = None, timeout: int = 300,
+              output_schema: dict[str, Any] | None = None, timeout: int = 300,
               event_limit: int = _EVENT_LIMIT, required_version: str | None = None,
               config: CodexConfig | None = None) -> CodexResult:
     """Use a preflighted, caller-restricted config or project native settings."""

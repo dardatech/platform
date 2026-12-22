@@ -6,6 +6,7 @@ request. The local cache is advisory, not proof of current account access.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 import json
 from pathlib import Path
 import re
@@ -116,7 +117,7 @@ def _bundled_models(config: CodexConfig) -> tuple[list[dict], str | None]:
         return models, issue
 
 
-def model_catalog() -> dict:
+def model_catalog() -> dict[str, Any]:
     result = {"source": "unavailable", "configured_model": None,
               "configured_reasoning_effort": None, "fetched_at": None, "models": [],
               "catalog_issue": None, "cache_issue": None}
