@@ -32,3 +32,11 @@ Use an explicit, absolute installation path (for example `dsys --installation "$
 Prefer one local PostgreSQL instance for services that require it, with dedicated databases and least-privilege roles per application. SQLite-based applications need not migrate to PostgreSQL. Initialize a custom cluster only if one does not already exist; do not start a second Homebrew default cluster on the same port. Keep database listeners private. Use database-aware backups, not a live filesystem copy of database files.
 
 For private repositories, use an already-authorized Git SSH identity or a reviewed checkout; HTTPS does not use SSH keys. Install production tools independently of their checkout. For unattended operation use opt-in launchd supervision with absolute resolved executable/state paths, explicit configuration, bounded retries and database-readiness checks. Do not assume a login agent inherits interactive shell aliases, PATH or credentials. Never launch competing supervisors or couple an application's upgrade to unrelated running services.
+
+## Service logs
+
+Configure `dardatech_platform.service_logging.configure_service_logging` at each service entry point. Log to stderr or the existing private service log. Command results such as status and doctor keep their own output format. Text records show a UTC timestamp, severity, service, process ID, logger and message. Set `DARDATECH_LOG_FORMAT=json` in the service environment for JSON Lines with the same fields.
+
+Use INFO for lifecycle events and meaningful work, WARNING for recoverable failures, and ERROR for failed operations that need attention. Include safe reason codes and correlation IDs when available. Keep idle polls quiet. Use fixed messages and allowlisted values. The formatter records exception types and source locations without exception text or locals. Request URLs, document or patient data, tokens and third-party error bodies belong outside the service log. Access logging stays disabled by default. The existing service manager owns file placement, rotation and retention.
+
+Verify by starting and stopping a disposable installation and provoking a recoverable failure. Check the timestamps and severity, then confirm that synthetic secret values stay out of both text and JSON output.
