@@ -2,6 +2,7 @@
 name = "dardatech-platform"
 version = "0.1.0"
 requires-python = ">=3.12"
+dependencies = ["colorlog==6.12.0"]
 
 [build-system]
 requires = ["hatchling==1.33.0"]

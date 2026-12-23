@@ -1,8 +1,17 @@
+from io import StringIO
 import json
 import logging
 import re
+from unittest.mock import patch
 
-from dardatech_platform.service_logging import ServiceFormatter
+import pytest
+
+from dardatech_platform.service_logging import ServiceFormatter, configure_service_logging, write_service_log
+
+
+class Terminal(StringIO):
+    def isatty(self) -> bool:
+        return True
 
 
 def failed_record() -> logging.LogRecord:
@@ -42,3 +51,48 @@ def test_service_json_has_the_same_log_fields_and_no_exception_text():
     assert line["exception"]["type"] == "ValueError"
     assert "private credential" not in serialized
     assert len(serialized.splitlines()) == 1
+
+
+@pytest.mark.parametrize(("level", "color"), [
+    (logging.DEBUG, 36), (logging.INFO, 32), (logging.WARNING, 33),
+    (logging.ERROR, 31), (logging.CRITICAL, 35),
+])
+def test_terminal_styling_preserves_fields_and_escapes_message(level, color):
+    record = failed_record()
+    record.levelno = level
+    record.levelname = logging.getLevelName(level)
+    record.msg += "\x1b[2J"
+    styled = ServiceFormatter("fixture", color=True).format(record)
+    assert f"\x1b[{color}m{record.levelname}\x1b[0m" in styled
+    assert "\x1b[1mfixture\x1b[0m" in styled
+    assert r"\x1b[2J" in styled
+    assert re.sub(r"\x1b\[[\d;]+m", "", styled) == ServiceFormatter("fixture").format(record)
+
+
+@pytest.mark.parametrize(("terminal", "environment", "colored"), [
+    (True, {}, True), (False, {}, False), (True, {"NO_COLOR": "1"}, False),
+    (True, {"TERM": "dumb"}, False), (True, {"DARDATECH_LOG_FORMAT": "json"}, False),
+])
+def test_configured_handler_colors_only_terminal_text(terminal, environment, colored):
+    stream = Terminal() if terminal else StringIO()
+    with patch.dict("os.environ", environment, clear=True), patch("logging.basicConfig") as configure:
+        configure_service_logging("fixture", stream=stream)
+        handler, = configure.call_args.kwargs["handlers"]
+        handler.handle(failed_record())
+    assert ("\x1b[" in stream.getvalue()) == colored
+    if "DARDATECH_LOG_FORMAT" in environment:
+        assert json.loads(stream.getvalue())["severity"] == "ERROR"
+
+
+def test_saved_log_preserves_json_and_other_lines(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
+    record = failed_record()
+    text = ServiceFormatter("fixture").format(record) + "\n"
+    other = '{"severity":"ERROR"}\nlauncher diagnostic\n'
+    terminal = Terminal()
+    write_service_log(text + other, stream=terminal)
+    assert terminal.getvalue() == ServiceFormatter("fixture", color=True).format(record) + "\n" + other
+    pipe = StringIO()
+    write_service_log(text + other, stream=pipe)
+    assert pipe.getvalue() == text + other

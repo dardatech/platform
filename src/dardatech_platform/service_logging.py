@@ -5,7 +5,47 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
+import sys
 from typing import TextIO
+
+from colorlog.escape_codes import escape_codes, parse_colors
+
+
+_RECORD_PREFIX = re.compile(
+    r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) "
+    r"(\w+)( +)([^\s\[]+)(\[\d+\]) ([^\s:]+):",
+    re.MULTILINE,
+)
+_LEVEL_COLORS = {
+    "DEBUG": "cyan",
+    "INFO": "green",
+    "WARNING": "bold,yellow",
+    "ERROR": "bold,red",
+    "CRITICAL": "bold,purple",
+}
+
+
+def _terminal_color(stream: TextIO) -> bool:
+    return stream.isatty() and not os.getenv("NO_COLOR") and os.getenv("TERM") != "dumb"
+
+
+def _styled_prefix(match: re.Match[str]) -> str:
+    timestamp, level, padding, service, pid, logger = match.groups()
+    reset = escape_codes["reset"]
+    dim = escape_codes["thin"]
+    bold = escape_codes["bold"]
+    severity = parse_colors(_LEVEL_COLORS.get(level, "bold"))
+    return (
+        f"{dim}{timestamp}{reset} {severity}{level}{reset}{padding}"
+        f"{bold}{service}{reset}{dim}{pid} {logger}:{reset}"
+    )
+
+
+def write_service_log(text: str, *, stream: TextIO | None = None) -> None:
+    """Display stored service output, styling standard text records on terminals."""
+    output = sys.stdout if stream is None else stream
+    output.write(_RECORD_PREFIX.sub(_styled_prefix, text) if _terminal_color(output) else text)
 
 
 def _one_line(value: str) -> str:
@@ -32,10 +72,11 @@ class ServiceFormatter(logging.Formatter):
     messages themselves must use safe templates and explicitly chosen values.
     """
 
-    def __init__(self, service: str, *, json_lines: bool = False) -> None:
+    def __init__(self, service: str, *, json_lines: bool = False, color: bool = False) -> None:
         super().__init__()
         self.service = service
         self.json_lines = json_lines
+        self.color = color
 
     def format(self, record: logging.LogRecord) -> str:
         timestamp = datetime.fromtimestamp(record.created, UTC).isoformat(
@@ -64,7 +105,8 @@ class ServiceFormatter(logging.Formatter):
             frames = exception["frames"]
             if isinstance(frames, list) and frames:
                 line += " at " + " -> ".join(frames)
-        return _one_line(line)
+        plain = _one_line(line)
+        return _RECORD_PREFIX.sub(_styled_prefix, plain) if self.color else plain
 
 
 def configure_service_logging(service: str, *, stream: TextIO | None = None) -> None:
@@ -75,6 +117,10 @@ def configure_service_logging(service: str, *, stream: TextIO | None = None) -> 
     """
     handler = logging.StreamHandler(stream)
     handler.setFormatter(
-        ServiceFormatter(service, json_lines=os.getenv("DARDATECH_LOG_FORMAT") == "json")
+        ServiceFormatter(
+            service,
+            json_lines=os.getenv("DARDATECH_LOG_FORMAT") == "json",
+            color=_terminal_color(handler.stream),
+        )
     )
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
