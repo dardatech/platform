@@ -35,7 +35,8 @@ class CodexInvalidResponse(OperationError):
 
 class CodexExecutionError(OperationError):
     def __init__(self, code: str, *, cli_issue: str | None = None, cli_setting: str | None = None,
-                 exit_status: int | None = None):
+                 exit_status: int | None = None, retry_after_seconds: int | None = None):
+        self.retry_after_seconds = retry_after_seconds
         self.code = code
         self.cli_issue = cli_issue
         self.cli_setting = cli_setting
@@ -64,6 +65,23 @@ def _failure_code(data: bytes) -> str:
         if any(marker in message for marker in markers):
             return code
     return "codex_execution_failed"
+
+
+def retry_after_seconds(value: str) -> int | None:
+    """Read a bounded delta or HTTP-date without retaining provider text."""
+    from datetime import UTC, datetime
+    from email.utils import parsedate_to_datetime
+    from math import ceil
+
+    if not value or len(value) > 128:
+        return None
+    value = value.strip()
+    try:
+        seconds = (int(value) if value.isascii() and value.isdecimal() else
+                   ceil((parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()))
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return seconds if 0 <= seconds <= 2**31 - 1 else None
 
 
 def _stderr_error(path: Path, *, events: bytes = b"", exit_status: int | None = None) -> CodexExecutionError:
@@ -99,6 +117,17 @@ def _stderr_error(path: Path, *, events: bytes = b"", exit_status: int | None = 
                 continue
         data="\n".join(messages).encode("utf-8","replace")
         code=_failure_code(data)
+    if code == "codex_rate_limit":
+        delays = []
+        for match in re.finditer(rb"\bretry[- ]after[:= ]+([^\r\n]{1,128})", data, re.I):
+            raw = match[1].decode("ascii", "replace").strip()
+            parts = re.fullmatch(r"(\d{1,9})\s*(seconds?|s|minutes?|m|hours?|h)\.?", raw, re.I)
+            if parts:
+                raw = str(int(parts[1]) * {"s": 1, "m": 60, "h": 3600}[parts[2][0].lower()])
+            delay = retry_after_seconds(raw)
+            if delay is not None:
+                delays.append(delay)
+        return CodexExecutionError(code, exit_status=exit_status, retry_after_seconds=max(delays, default=None))
     if code != "codex_cli_configuration":
         return CodexExecutionError(code,exit_status=exit_status)
     issue, setting = _configuration_issue(data)

@@ -265,3 +265,16 @@ for item in ({"type":"thread.started"},{"type":"turn.started"},
     monkeypatch.setenv("PATH",str(tmp_path)+os.pathsep+os.environ["PATH"])
     result = cp.run_codex("synthetic","codex:fixture@low",output_schema={"type":"object"})
     assert result == cp.CodexResult(b'{"ok":true}',5,2)
+
+def test_retry_after_is_safe_and_scoped(tmp_path):
+    from dardatech_platform.codex_provider import _stderr_error
+    path = tmp_path / "stderr"
+    path.write_bytes(b"429 Too Many Requests\nRetry-After: 7200\nBearer secret")
+    failure = _stderr_error(path)
+    assert failure.retry_after_seconds == 7200 and "secret" not in str(failure)
+    path.write_bytes(b"")
+    events = b'{"type":"turn.failed","error":{"message":"Rate limit, retry after 2 minutes"}}'
+    assert _stderr_error(path, events=events).retry_after_seconds == 120
+    for raw in (b"invalid_api_key retry after 99", b"rate limit retry-after: -21", b"rate limit retry after 0.1 sec"):
+        path.write_bytes(raw)
+        assert _stderr_error(path).retry_after_seconds is None
