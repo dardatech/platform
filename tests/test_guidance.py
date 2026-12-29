@@ -30,6 +30,7 @@ def test_extra_preserves_pin_verification(tmp_path, monkeypatch, extra):
     dist.read_text.return_value = json.dumps({"vcs_info": {"commit_id": sha}})
     monkeypatch.setattr(guidance.metadata, "distribution", lambda _: dist)
     monkeypatch.setattr("sys.argv", ["guidance", "--update"])
+    monkeypatch.setattr(guidance, "__file__", str(Path.cwd() / "guidance.py"))
     monkeypatch.chdir(tmp_path)
     Path("AGENTS.md").write_text("Local rules")
     Path("pyproject.toml").write_text(
