@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -40,3 +41,13 @@ def test_extra_preserves_pin_verification(tmp_path, monkeypatch, extra):
     dist.read_text.return_value = "{}"
     with pytest.raises(SystemExit):
         guidance.main()
+
+
+def test_deployment_examples_use_the_service_placeholder(tmp_path):
+    """Shared deployment instructions are copied into public repositories."""
+    (tmp_path / "AGENTS.md").write_text("Local rules\n")
+    sync(tmp_path, True, Path("conventions"), "a" * 40)
+    reference = (tmp_path / "docs/platform/native.md").read_text()
+    layout = reference.split("## macOS deployment layout", 1)[1].split("\n## ", 1)[0]
+    services = re.findall(r"(?:~|\$HOME)/prod/([^/\s]+)/state\b", layout)
+    assert set(services) == {"<service>"}
