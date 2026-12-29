@@ -44,7 +44,7 @@ def main() -> None:
     mode.add_argument("--update", action="store_true")
     args = parser.parse_args()
     root = Path.cwd()
-    pins = re.findall(r'dardatech-platform\s*@\s*git\+https://github.com/dardatech/platform.git@([0-9a-f]{40})', (root / "pyproject.toml").read_text())
+    pins = re.findall(r'dardatech-platform(?:\[[\w., -]+\])?\s*@\s*git\+https://github.com/dardatech/platform.git@([0-9a-f]{40})', (root / "pyproject.toml").read_text())
     dist = metadata.distribution("dardatech-platform")
     actual = json.loads(dist.read_text("direct_url.json") or "{}").get("vcs_info", {}).get("commit_id")
     if pins != [actual]:
